@@ -1,15 +1,8 @@
 name: Cleanup Translations
-# Mutating counterpart to validate.yaml. Runs weekly (and on demand) to
-# remove obsolete keys and reorder translation files to match en.json, then
-# opens a PR for manual review. Once that PR is merged the validate workflow
-# will be green again.
+# Optional manual maintenance: remove obsolete keys and open a PR for review.
 
 on:
-  # Run weekly on Monday at 00:00 UTC
-  schedule:
-    - cron: "0 0 * * 1"
-
-  # Allow manual trigger
+  # Fork maintenance is manual; no automatic source changes.
   workflow_dispatch:
 
 permissions:

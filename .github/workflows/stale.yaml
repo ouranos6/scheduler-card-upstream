@@ -1,7 +1,6 @@
 name: "Close stale issues/pull requests"
 on:
-  schedule:
-  - cron: "0 0 * * *"
+  # Do not automatically close issues or PRs in the independent fork.
   workflow_dispatch:
 
 jobs:
