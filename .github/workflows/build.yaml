@@ -1,36 +1,98 @@
-name: Build
+name: Fork CI and release
 
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
-  release:
-    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-ci-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build:
+  test:
+    name: Test and build
     runs-on: ubuntu-latest
-
+    timeout-minutes: 20
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      - uses: actions/checkout@v4
         with:
-          node-version: 22
-          package-manager-cache: false
-
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Install dependencies
-        run: npm install --no-package-lock
-
-      - name: Build
-        run: npm run build
-
-      - name: Upload release asset
-        if: github.event_name == 'release'
-        uses: JasonEtco/upload-to-release@master
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm install --no-package-lock --no-audit --no-fund
+      - name: Unit tests
+        run: npm test
+      - name: TypeScript check
+        run: npx --no-install tsc --noEmit
+      - uses: actions/setup-python@v5
         with:
-          args: ./dist/scheduler-card.js text/javascript
+          python-version: '3.12'
+      - name: Validate translations
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libicu-dev pkg-config
+          python -m pip install colorama setuptools pyicu
+          python .github/workflows/check.py
+      - name: Build fresh bundle
+        run: |
+          rm -f dist/scheduler-card.js
+          npm run rollup
+          test -s dist/scheduler-card.js
+          node --check dist/scheduler-card.js
+          node -e "if (require('./hacs.json').filename !== 'scheduler-card.js') throw new Error('Unexpected HACS filename')"
+      - name: Set independent release version
+        id: version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          printf 'tag=%s-events.%s\n' "$version" "$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+      - name: Upload verified bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: scheduler-card
+          path: dist/scheduler-card.js
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish HACS prerelease
+    needs: test
+    if: github.repository == 'ouranos6/scheduler-card-upstream' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: scheduler-card
+      - name: Publish tested asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.test.outputs.tag }}
+        run: |
+          set -euo pipefail
+          test -s scheduler-card.js
+          sha256sum scheduler-card.js > scheduler-card.js.sha256
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            target="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')"
+            test "$target" = "$GITHUB_SHA"
+            if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" = true ]; then
+              gh release upload "$TAG" scheduler-card.js scheduler-card.js.sha256 --clobber --repo "$GITHUB_REPOSITORY"
+              gh release edit "$TAG" --draft=false --prerelease --repo "$GITHUB_REPOSITORY"
+            else
+              gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx scheduler-card.js
+              gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx scheduler-card.js.sha256
+            fi
+          else
+            gh release create "$TAG" scheduler-card.js scheduler-card.js.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Scheduler Card Events $TAG" --prerelease --notes "Automated independent Events build of commit $GITHUB_SHA. Unit tests, TypeScript, translation validation, build and bundle syntax checks passed. Live Home Assistant testing is not part of CI."
+          fi

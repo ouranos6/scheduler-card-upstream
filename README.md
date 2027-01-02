@@ -1,6 +1,14 @@
 # scheduler-card <!-- omit in TOC -->
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)  
 
+> **Independent Events edition** — this fork includes the optional Events editor and publishes its own tested builds. The original scheduler-component backend is still required.
+>
+> **Install with HACS:** add `https://github.com/ouranos6/scheduler-card-upstream` as a custom repository of type **Dashboard**, then select an Events prerelease from the available versions. Do not load both the official card and this fork at the same time: both register `custom:scheduler-card`.
+>
+> **Manual installation:** download `scheduler-card.js` from [this fork's releases](https://github.com/ouranos6/scheduler-card-upstream/releases). Releases are independent prereleases until verified in a live Home Assistant instance.
+>
+> **Development:** pushes to this fork's `main` run unit tests, TypeScript checking, translation validation, Rollup and JavaScript syntax checks. Successful builds automatically publish the tested bundle and SHA-256 checksum. Pull requests run checks without publishing; the [Actions workflow](https://github.com/ouranos6/scheduler-card-upstream/actions/workflows/build.yaml) can also be run manually. The upstream PR branch `feature/events-editor` remains separate.
+
 - [scheduler-card ](#scheduler-card-)
   - [Introduction](#introduction)
   - [Installation](#installation)
@@ -59,7 +67,7 @@ HACS installation:
 
 Note: Ensure you have a www folder created as in config/www or the installation will succeed but fails silently
 1. Open the [HACS](https://hacs.xyz/) panel in HA and go to the 'Frontend' section.
-2. Search for scheduler-card and click download.
+2. Add `https://github.com/ouranos6/scheduler-card-upstream` as a custom Dashboard repository, then download an Events prerelease.
 3. Follow the instructions provided to complete the installation.
 
 Note: Ensure to install [`https://github.com/nielsfaber/scheduler-component`](https://github.com/nielsfaber/scheduler-component) and add the integration in order for the scheduler to work properly.
@@ -67,7 +75,7 @@ Note: Ensure to install [`https://github.com/nielsfaber/scheduler-component`](ht
 
 Manual installation:
 
-1. Download the latest release of `scheduler-card.js` [here](https://github.com/nielsfaber/scheduler-card/releases) and place it into `www/scheduler-card`.
+1. Download the latest release of `scheduler-card.js` [here](https://github.com/ouranos6/scheduler-card-upstream/releases) and place it into `www/scheduler-card`.
 2. Follow the instructions [here](https://developers.home-assistant.io/docs/frontend/custom-ui/registering-resources/) to add the card to HA. Example URL: `/local/scheduler-card/scheduler-card.js?v=0`.
  3. Add the card in the view where you want it to be shown by editing `ui-lovelace.yaml` (or use the card editor):
 
@@ -303,6 +311,25 @@ Configuration is not *necessary*, except for defining a set of entities which yo
 | `display_options`        | dictionary     | none                        | Configure which properties are displayed in the overview.<br>See [display options](#display-options) for more info.                                                                                                                                                                                           |
 | `tags`                   | string/list    | none                        | Filter schedules on one or more tags.<br>See [tags](#tags) for more info.                                                                                                                                                                                                                                     |
 | `exclude_tags`           | string/list    | none                        | Eliminate items from the schedules filtered by `tags`.<br>See [tags](#tags) for more info.                                                                                                                                                                                                                    |
+### Events editor
+
+Choose **Events** as the default editor in the card settings, or set `default_editor: events` in YAML. Choose an entity, then add actions at fixed times. Open **Action parameters** to set values such as light brightness.
+
+```yaml
+type: custom:scheduler-card
+include:
+  - light.dining_room
+default_editor: events
+default_entity: light.dining_room
+default_action: turn_on
+lock_entity: true
+open_editor: true
+```
+
+The last action carries over to the start of the next day. Existing schedules that have gaps, different conditions per slot, sun-relative times, or multiple actions per slot keep using the timeline editor. The usual editor remains the default for cards that do not opt in.
+
+In Events mode, `default_entity` provides the initial entity, `default_action` optionally adds the first action, `lock_entity` marks the configured entity as fixed, and `open_editor` opens the editor when the card is first displayed.
+
 ### Standard configuration
 
 The card includes a _standard configuration_.
