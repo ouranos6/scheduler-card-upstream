@@ -201,7 +201,7 @@ export function schemeToEvents(slots: Timeslot[]): Event[] {
  *
  * A scheme is representable as events if:
  * 1. All timeslots have at least one action (no empty filler slots).
- * 2. All actions target the same entity (or no entity).
+ * 2. All targeted actions use the same set of entities (a single entity or multiple entities).
  * 3. The scheme covers the full 24-hour day without gaps.
  *
  * @param slots - The timeslots to check.
@@ -215,7 +215,6 @@ export function canRepresentAsEvents(slots: Timeslot[]): boolean {
     !slots.every(
       ({ actions, conditions, start, stop }) =>
         actions.length === 1 &&
-        flattenEntityIds(actions[0].target?.entity_id).length <= 1 &&
         deepCompare(conditions, slots[0].conditions) &&
         fixedTime.test(start) &&
         stop !== undefined &&
@@ -224,7 +223,7 @@ export function canRepresentAsEvents(slots: Timeslot[]): boolean {
   )
     return false;
 
-  // All actions must target the same entity
+  // All targeted actions must target the same set of entities
   const entityIds: string[] = [];
   for (const s of slots) {
     for (const a of s.actions) {
